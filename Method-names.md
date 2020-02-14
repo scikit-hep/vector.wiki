@@ -1,3 +1,3 @@
-| uproot-methods | Scikit-HEP vector | HEPvector | Vector | Basic | Comments |
+| uproot-methods | Scikit-HEP vector | ROOT | Vector |Basic | Comments |
 |----------------|-------------------|-----------|--------|-------|----------|
-| dot()          | dot()             | dot()     | dot()  | ✅    |  Also `@`  (`*` not supported) |
+| `dot()`          | `dot()`             | `Dot()`, `*`     | `dot()`  | ✅    |  Also `@`  (`*` not supported) |
