@@ -22,3 +22,14 @@ The names for each number of dimensions are:
 
 Vectors and Points are distinguished as classes so that they can have different `__add__` and `__sub__` methods (etc.). Initially, only Vectors will actually be implemented (and hence no FrameTransforms, either). We just want to establish that the name exists, so that we know what to call this generalization later, and how it fits into a class hierarchy (i.e. we'll create a mixin class named "`Vector`", rather than just assuming that everything is a vector, so that "`Point`" can be added without changing the existing interface for vector-users).
 
+The storage class representing both vectors and points consists of three objects, which have independent coordinate systems:
+
+| name | applies to | coordinate systems |
+|:-----|:-----------|:-------------------|
+| azimuthal | 2D, 3D, 4D | `xy`, `rphi` (two members each; `x`, `y` Cartesian and `r`, `phi` polar) |
+| longitudinal | 3D, 4D | `z`, `theta`, `eta`, `w` (one member each; `z` is Cartesian, `theta` is dip angle, `eta` is like pseudorapidity and `w` is like rapidity) |
+| temporal | 4D | `t`, `tau` (one member each; `t` is like time/energy and `tau` is like proper time/mass) |
+
+Computing coordinates in another system sometimes requires other pieces of the vector. For instance, to get `theta` from a `z` longitudinal, we need the azimuthal (specifically, we need `sqrt(x**2 + y**2)` if `xy` or `r` if `rphi`). The math functions in `compute` are specialized for combinations of coordinate systems, including those math functions that compute components of a vector: e.g. a function to compute `phi` has a version that works with azimuthal `xy` (by computing the `atan2`) and a version that works with azimuthal `rphi` (by passing through the `phi`).
+
+That combinatorically increases the number of functions, but that's what we were doing anyway in the old libraries. At least we should acknowledge it and name the functions appropriately. Splitting azimuthal, longitudinal, and temporal into pieces also increases the number of combinations, but not all combinations need to be specialized: some can internally switch to a more convenient set of coordinates and call another. (This will also make it easier to find the hotspots for future optimizations because they'll be explicitly converting and calling other functions, rather than doing things in place.) Also, not all three pieces—azimuthal, longitudinal, and temporal—will be needed for every function. If we defined coordinate systems in a non-piecemeal way, then somebody wanting "`rphi`, `w`, and `tau`" would have to implement a whole suite of functions if it wasn't already there.
