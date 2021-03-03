@@ -33,3 +33,35 @@ The storage class representing both vectors and points consists of three objects
 Computing coordinates in another system sometimes requires other pieces of the vector. For instance, to get `theta` from a `z` longitudinal, we need the azimuthal (specifically, we need `sqrt(x**2 + y**2)` if `xy` or `r` if `rphi`). The math functions in `compute` are specialized for combinations of coordinate systems, including those math functions that compute components of a vector: e.g. a function to compute `phi` has a version that works with azimuthal `xy` (by computing the `atan2`) and a version that works with azimuthal `rphi` (by passing through the `phi`).
 
 That combinatorically increases the number of functions, but that's what we were doing anyway in the old libraries. At least we should acknowledge it and name the functions appropriately. Splitting azimuthal, longitudinal, and temporal into pieces also increases the number of combinations, but not all combinations need to be specialized: some can internally switch to a more convenient set of coordinates and call another. (This will also make it easier to find the hotspots for future optimizations because they'll be explicitly converting and calling other functions, rather than doing things in place.) Also, not all three pieces—azimuthal, longitudinal, and temporal—will be needed for every function. If we defined coordinate systems in a non-piecemeal way, then somebody wanting "`rphi`, `w`, and `tau`" would have to implement a whole suite of functions if it wasn't already there.
+
+# The compute module
+
+All of the mathematical calculations take place in flat functions in a module named `compute`. The `compute` functions take numerical or array (not class) arguments, have no branches (if statements or loops) or assignments in the bodies of the functions, and maybe should consist entirely of ufuncs. They are to be duck-typed into a variety of contexts, so that the mathematics is not duplicated. They can be tested against the corresponding ROOT `Math::Lorentz` classes once and for all, so that we're not uncertain about the mathematics.
+
+These functions will be organized as:
+
+```
+class whatitproduces(Binary):   # or Unary, Trinary, ...
+    dispatch_map = {
+        (A1, L1, T1, A2, L1, T1): whatitproduces.A1L1T1_A2L2T2,
+        ...
+    }
+
+    @staticmethod
+    def dispatch(lib, v1, v2, ...):
+        return whatitproduces.dispatch_map[
+            type(v1.azimuthal), type(v1.longitudinal), type(v1.temporal),
+            type(v1.azimuthal), type(v1.longitudinal), type(v1.temporal),
+        ](lib, *(
+            v1.azimuthal.coordinates + v1.longitudinal.coordinates + v1.temporal.coordinates + 
+            v2.azimuthal.coordinates + v2.longitudinal.coordinates + v2.temporal.coordinates
+        ))
+
+    @staticmethod
+    def A1L1T1_A2L2T2(lib, x1, y1, z1, t1, x2, y2, z2, t2, ...):
+        # compute
+```
+
+The `whatitproduces` can be multiple quantities, separated by underscores, in which case, all functions in the class return a tuple of results. The `lib` is a `numpy` module equivalent, such as `numpy`, `cupy`, `jax.numpy`, etc. This is what gets used to fetch ufuncs. The remaining arguments are the one, two, or (unlikely) more arguments that may be individual vectors or arrays of vectors, with no opinion about their backend. If a calculation doesn't require all three types of coordinates, only the required ones go in the `dispatch_map` and are tested in `dispatch`. (That will be uniform across a class.) What I've denoted "`A1L1T1_A2L2T2`" here are the combinations of coordinate systems. These need to be exhaustive for the types of coordinates used (as many as 16). Any missing definitions would be caught by `Unary`, `Binary`, `Trinary`, ... protocols. Non-vector arguments don't count toward this number, but the non-vector could potentially be an array. Another kind of non-vector is a Transform, but these aren't dispatched by coordinate system either: they have `xx1`, `xy1`, `yx1`, `yy1`, etc. arguments.
+
+All of the functions in these classes are static methods—the class is only used as a bookkeeping mechanism (to simplify naming conventions). Thus, these functions simply take a library and arguments that may be scalar numbers or arrays of numbers (or jagged arrays without record structures). That makes them very portable to all the backends, NumExpr (if we capture its string through `inspect` and drop the "`lib.`"), Numba, etc.
