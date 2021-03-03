@@ -40,7 +40,7 @@ All of the mathematical calculations take place in flat functions in a module na
 
 These functions will be organized as:
 
-```
+```python
 class whatitproduces(Binary):   # or Unary, Trinary, ...
     dispatch_map = {
         (A1, L1, T1, A2, L1, T1): whatitproduces.A1L1T1_A2L2T2,
